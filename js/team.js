@@ -129,6 +129,7 @@ function renderTeamDashboard(team) {
 
   document.getElementById('btn-edit-team').style.display = isLeader ? '' : 'none';
   document.getElementById('btn-mark-complete').style.display = isLeader ? '' : 'none';
+  document.getElementById('btn-leave-team').style.display = isLeader ? 'none' : '';
 }
 
 function renderPendingRequests(requests) {
@@ -340,6 +341,27 @@ async function completeProject() {
     setTimeout(() => { window.location.href = 'ratings.html'; }, 1200);
   } catch (error) {
     showToast(error.message || 'Failed to complete project', 'error');
+  }
+}
+
+function confirmLeaveTeam() {
+  document.getElementById('confirm-title').textContent = 'Leave Team?';
+  document.getElementById('confirm-msg').textContent = 'Are you sure you want to leave this team? You will need to send a new join request to rejoin.';
+  document.getElementById('confirm-action-btn').textContent = 'Leave Team';
+  document.getElementById('confirm-action-btn').onclick = leaveTeam;
+  document.getElementById('confirm-modal').classList.add('open');
+}
+
+async function leaveTeam() {
+  try {
+    await apiFetch('/teams/leave', { method: 'DELETE' });
+    localStorage.removeItem('bb_team_id');
+    localStorage.setItem('bb_user_role', 'student');
+    closeConfirmDirect();
+    showToast('You have left the team', 'info');
+    setTimeout(() => { window.location.reload(); }, 1000);
+  } catch (error) {
+    showToast(error.message || 'Failed to leave team', 'error');
   }
 }
 

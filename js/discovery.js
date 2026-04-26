@@ -173,11 +173,22 @@ async function sendJoinRequest(teamId, teamName) {
   }
 }
 
+let _searchTimer = null;
+
 function filterStudents() {
-  const query = (document.getElementById('search-input')?.value || '').toLowerCase();
+  const query = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
   const semFilter = document.getElementById('sem-filter')?.value || '';
   const statusFilter = document.getElementById('status-filter')?.value || '';
 
+  // For short queries or when additional filters are active, use client-side filtering
+  // For longer queries with no extra filters, call the backend search API (debounced)
+  if (query.length >= 2 && !semFilter && !statusFilter && currentFilter === 'all') {
+    clearTimeout(_searchTimer);
+    _searchTimer = setTimeout(() => serverSearch(query), 350);
+    return;
+  }
+
+  // Client-side filtering on already-loaded data (existing behavior)
   const filtered = DISCOVERY_DATA.filter((item) => {
     const matchesQuery = !query || getSearchableFields(item).some((field) => field.toLowerCase().includes(query));
     const matchesChip = currentFilter === 'all' || (item.skills || []).includes(currentFilter);
@@ -192,6 +203,48 @@ function filterStudents() {
   });
 
   renderCards(filtered);
+}
+
+async function serverSearch(query) {
+  try {
+    if (DISCOVERY_MODE === 'teams') {
+      const res = await apiFetch(`/discovery/teams/search?keyword=${encodeURIComponent(query)}`);
+      const results = (res.data || []).map((team) => ({
+        id: team.id,
+        name: team.name,
+        description: team.description || 'No description provided.',
+        techStack: team.techStack || 'General Project',
+        currentMembers: team.currentMembers,
+        maxMembers: team.maxMembers,
+        leaderName: team.leaderName,
+        skills: (team.techStack || '').split(',').map((s) => s.trim()).filter(Boolean),
+        status: team.open ? 'Open' : 'Closed',
+        color: '#3b82f6'
+      }));
+      renderCards(results);
+    } else {
+      const res = await apiFetch(`/discovery/students/skill?name=${encodeURIComponent(query)}`);
+      const results = (res.data || []).map((student) => ({
+        id: student.id,
+        name: student.fullName,
+        initials: student.fullName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2),
+        role: normalizeRole(student.role),
+        semester: student.semester || '?',
+        section: student.section || '?',
+        rating: student.averageRating || 0,
+        skills: (student.skills || []).map((skill) => skill.skillName),
+        bio: student.bio || 'No bio provided.',
+        color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')
+      }));
+      renderCards(results);
+    }
+  } catch (error) {
+    // If server search fails, fall back to client-side filtering
+    const filtered = DISCOVERY_DATA.filter((item) =>
+      getSearchableFields(item).some((field) => field.toLowerCase().includes(query))
+    );
+    renderCards(filtered);
+  }
 }
 
 function filterBySkill(btn) {

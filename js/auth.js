@@ -20,7 +20,7 @@ function getUrlParam(name) {
 // ── Validation ──
 
 function validateEmail(email) {
-  const re = /^[a-z0-9._%+-]+@(?:google|yahoo|outlook|icloud|university|gmail)\.[a-z]{2,}$/i;
+  const re = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/i;
   return re.test(String(email).toLowerCase());
 }
 
@@ -29,10 +29,39 @@ function validateEmail(email) {
 // 1. LOGIN
 const loginForm = document.getElementById('login-form');
 if (loginForm) {
+  loginForm.noValidate = true;
+
+  const loginPasswordInput = document.getElementById('login-pass');
+  if (loginPasswordInput) {
+    ['copy', 'cut', 'paste'].forEach((eventName) => {
+      loginPasswordInput.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        showToast('Password copy, cut and paste are disabled for security.', 'error');
+      });
+    });
+  }
+
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = document.getElementById('login-email').value;
-    const password = document.getElementById('login-pass').value;
+    const emailInput = document.getElementById('login-email');
+    const passwordInput = document.getElementById('login-pass');
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    if (!email && !password) {
+      showToast('Please enter your email and password.', 'error');
+      return;
+    }
+
+    if (!email) {
+      showToast('Please enter your email address.', 'error');
+      return;
+    }
+
+    if (!password) {
+      showToast('Please enter your password.', 'error');
+      return;
+    }
 
     if (!validateEmail(email)) {
       showToast('Please enter a valid email address (e.g. @google.com, @yahoo.com)', 'error');
@@ -52,14 +81,17 @@ if (loginForm) {
 
       const data = await response.json();
       if (response.ok) {
+        const role = normalizeRole(data.data.role);
         localStorage.setItem('bb_token', data.data.token);
         localStorage.setItem('bb_user', JSON.stringify(data.data));
-        localStorage.setItem('bb_user_role', data.data.role.toLowerCase());
+        localStorage.setItem('bb_user_role', role);
         showToast('Login successful!', 'success');
-        setTimeout(() => window.location.href = 'dashboard.html', 1000);
+        setTimeout(() => {
+          window.location.href = role === 'admin' ? 'admin.html' : 'dashboard.html';
+        }, 1000);
       } else {
-        showToast('Wrong credentials. Please try again or register.', 'error');
-        document.getElementById('login-pass').value = '';
+        showToast(data.message || 'Wrong credentials. Please try again or register.', 'error');
+        passwordInput.value = '';
       }
     } catch (error) {
       showToast('Connection error. Is the backend running?', 'error');
@@ -214,6 +246,47 @@ if (resetForm) {
     } finally {
       btn.disabled = false;
       btn.innerHTML = 'Reset Password <span class="btn-arrow">→</span>';
+    }
+  });
+}
+// 6. RESEND OTP
+const resendOtpLink = document.getElementById('resend-otp');
+if (resendOtpLink) {
+  resendOtpLink.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('reg-email')?.value;
+    const fullName = document.getElementById('reg-fullname')?.value;
+    const role = document.getElementById('reg-role')?.value;
+    const semester = document.getElementById('reg-semester')?.value;
+    const section = document.getElementById('reg-section')?.value;
+    const password = document.getElementById('reg-pass')?.value;
+
+    if (!email || !fullName || !password) {
+      showToast('Registration data missing. Please go back and fill the form again.', 'error');
+      return;
+    }
+
+    resendOtpLink.textContent = 'Sending...';
+    resendOtpLink.style.pointerEvents = 'none';
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, email, role, semester, section, password })
+      });
+
+      if (response.ok) {
+        showToast('New OTP sent to your email!', 'success');
+      } else {
+        const data = await response.json();
+        showToast(data.message || 'Failed to resend OTP', 'error');
+      }
+    } catch (error) {
+      showToast('Error connecting to server', 'error');
+    } finally {
+      resendOtpLink.textContent = 'Resend Code';
+      resendOtpLink.style.pointerEvents = '';
     }
   });
 }

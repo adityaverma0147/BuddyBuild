@@ -10,6 +10,14 @@ const ROLE_LABELS = {
   admin: 'Admin'
 };
 
+function getCurrentPage() {
+  return window.location.pathname.split('/').pop() || 'index.html';
+}
+
+function isPublicPage() {
+  return PUBLIC_PATHS.includes(getCurrentPage());
+}
+
 function normalizeRole(role) {
   return (role || 'student').toString().toLowerCase();
 }
@@ -32,7 +40,13 @@ async function apiFetch(endpoint, options = {}) {
   
   if (response.status === 401) {
     localStorage.clear();
-    window.location.href = 'login.html';
+    window.location.replace('login.html');
+    return;
+  }
+
+  if (response.status === 403 && getCurrentPage() === 'admin.html') {
+    localStorage.clear();
+    window.location.replace('login.html');
     return;
   }
   
@@ -45,7 +59,7 @@ async function apiFetch(endpoint, options = {}) {
 
 function logout() {
   localStorage.clear();
-  window.location.href = 'index.html';
+  window.location.replace('index.html');
 }
 
 function bindLogoutLinks() {
@@ -126,7 +140,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 1. Fetch current user data and update sidebar globally
   const token = localStorage.getItem('bb_token');
-  if (token && !PUBLIC_PATHS.some(p => window.location.pathname.endsWith(p))) {
+  if (!token && !isPublicPage()) {
+    window.location.replace('login.html');
+    return;
+  }
+
+  if (token && !isPublicPage()) {
     apiFetch('/users/me').then(res => {
       const user = res.data;
       const rKey = normalizeRole(user.role);
@@ -173,9 +192,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }).catch(err => {
       console.error("Global auth fetch failed:", err);
       // If we are on an auth-required page, redirect to login
-      if (!PUBLIC_PATHS.some(p => window.location.pathname.endsWith(p))) {
+      if (!isPublicPage()) {
         localStorage.clear();
-        window.location.href = 'login.html';
+        window.location.replace('login.html');
       }
     });
   }
